@@ -9,7 +9,8 @@ const STYLE = `
 body{margin:1.5rem;font:14px/1.5 system-ui,sans-serif}
 h1{font-size:1.1rem;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%;font:12px/1.5 ui-monospace,monospace}
-td{padding:0 .5rem;vertical-align:top}
+td,th{padding:0 .5rem;vertical-align:top}
+th{color:var(--muted);font-weight:600;text-align:left;white-space:nowrap}
 .n{width:1%;text-align:right;color:var(--muted);user-select:none}
 .s{width:1%;user-select:none}
 .t{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
@@ -26,6 +27,11 @@ const POLICY = [
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
+
+// Screen readers announce these with each cell, which tells the two line numbers apart.
+const HEAD = `<thead>
+<tr><th scope="col">Old line</th><th scope="col">New line</th><th scope="col">Change</th><th scope="col">Text</th></tr>
+</thead>`;
 
 /** @type {Record<string, string>} */
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -71,7 +77,7 @@ export function formatHtml(diff, options = {}) {
 </head>
 <body>
 <h1>${title}</h1>
-${rows.length > 0 ? `<table>\n<tbody>\n${rows.join('\n')}\n</tbody>\n</table>` : '<p>No differences.</p>'}
+${rows.length > 0 ? `<table>\n${HEAD}\n<tbody>\n${rows.join('\n')}\n</tbody>\n</table>` : '<p>No differences.</p>'}
 </body>
 </html>
 `;
