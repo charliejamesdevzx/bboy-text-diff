@@ -257,6 +257,18 @@ test('HTML is escaped, inert and self-contained', () => {
   assert.match(formatHtml(diff('a', 'a')), /No differences/);
 });
 
+test('the HTML table names its columns for assistive technology', () => {
+  const page = formatHtml(diff('a\nb\n', 'a\nc\n'));
+  const head = /<thead>([\s\S]*?)<\/thead>/.exec(page)?.[1] ?? '';
+  const names = [...head.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map(([, name]) => name);
+  assert.deepEqual(names, ['Old line', 'New line', 'Change', 'Text']);
+  // Every line has one cell for each heading.
+  const rows = [...page.matchAll(/<tr class="(?:equal|delete|insert)">(.*)<\/tr>/g)];
+  assert.equal(rows.length, 3);
+  for (const [, cells = ''] of rows) assert.equal(cells.match(/<td/g)?.length, names.length);
+  assert.doesNotMatch(formatHtml(diff('a', 'a')), /<thead>/);
+});
+
 test('boundary input', () => {
   assert.equal(diff('', '').changed, false);
   assert.equal(diff('\n', '').lines.length, 1);
