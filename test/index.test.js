@@ -237,6 +237,24 @@ test('terminal output neutralises escape sequences', () => {
   assert.equal(safeText('tab\tkept 日本'), 'tab\tkept 日本');
 });
 
+test('characters that cannot be seen are shown as escapes', () => {
+  for (const [hidden, shown] of [
+    ['\ufeff', '\\ufeff'],
+    ['\u200b', '\\u200b'],
+    ['\u00ad', '\\xad'],
+    ['\u2060', '\\u2060'],
+    ['\u{e0041}', '\\u{e0041}'],
+    ['\u200d', '\\u200d'],
+  ]) {
+    const result = diff(`pass${hidden}word\n`, 'password\n');
+    assert.ok(formatTerminal(result).includes(`-pass${shown}word\n+password\n`), shown);
+    assert.ok(formatHtml(result).includes(`pass${shown}word`), shown);
+    assert.ok(formatUnified(result).includes(`-pass${hidden}word\n`), 'a patch stays exact');
+  }
+  // Joiners are part of the spelling here.
+  for (const text of ['👩‍💻', '❤️‍🔥', 'می‌خواهم', 'क्‍ष']) assert.equal(safeText(text), text);
+});
+
 test('HTML is escaped, inert and self-contained', () => {
   const evil = `</td><script>alert(1)</script><img src=x onerror="a('b')">&amp;`;
   const page = formatHtml(diff(`${evil} one\n`, `${evil} two\x1b\n`), {
