@@ -57,8 +57,8 @@ function snapshot(root) {
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name);
-    const executable = (statSync(path).mode & 0o100) !== 0;
-    files[path.slice(root.length + 1)] = `${executable} ${readFileSync(path, 'base64')}`;
+    const content = readFileSync(path, 'base64');
+    files[path.slice(root.length + 1)] = `${content} ${(statSync(path).mode & 0o100) !== 0}`;
   }
   return files;
 }

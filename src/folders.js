@@ -1,11 +1,12 @@
 import {
   closeSync,
+  constants,
+  fstatSync,
   openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   readSync,
-  statSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { diff, MAX_INPUT_LENGTH } from './diff.js';
@@ -59,28 +60,44 @@ function list(root, isExcluded) {
   return found;
 }
 
-/** Compares piece by piece, so size does not matter. @param {string} a @param {string} b */
-function sameBytes(a, b) {
-  if (statSync(a).size !== statSync(b).size) return false;
-  const [left, right] = [Buffer.alloc(65_536), Buffer.alloc(65_536)];
-  const files = [openSync(a, 'r')];
+/**
+ * Opens files once, so that every check is about the contents that are then read. A file that was
+ * replaced by a link since it was listed is an error. Windows has no such flag.
+ * @template T
+ * @param {string[]} paths
+ * @param {(...files: number[]) => T} use
+ * @returns {T}
+ */
+function withFiles(paths, use) {
+  /** @type {number[]} */
+  const files = [];
   try {
-    files.push(openSync(b, 'r'));
-    const [one = 0, two = 0] = files;
-    for (;;) {
-      const count = readSync(one, left);
-      // A read may stop short, so the other side is filled to the same length.
-      let other = 0;
-      while (other < count) {
-        const more = readSync(two, right, other, count - other, null);
-        if (more === 0) return false;
-        other += more;
-      }
-      if (count === 0) return readSync(two, right) === 0;
-      if (left.compare(right, 0, count, 0, count) !== 0) return false;
+    for (const path of paths) {
+      files.push(openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)));
     }
+    return use(...files);
   } finally {
-    files.forEach(closeSync);
+    files.forEach((file) => {
+      closeSync(file);
+    });
+  }
+}
+
+/** Compares piece by piece, so size does not matter. @param {number} a @param {number} b */
+function sameBytes(a, b) {
+  if (fstatSync(a).size !== fstatSync(b).size) return false;
+  const [left, right] = [Buffer.alloc(65_536), Buffer.alloc(65_536)];
+  for (;;) {
+    const count = readSync(a, left);
+    // A read may stop short, so the other side is filled to the same length.
+    let other = 0;
+    while (other < count) {
+      const more = readSync(b, right, other, count - other, null);
+      if (more === 0) return false;
+      other += more;
+    }
+    if (count === 0) return readSync(b, right) === 0;
+    if (left.compare(right, 0, count, 0, count) !== 0) return false;
   }
 }
 
@@ -89,20 +106,25 @@ function sameContent(a, b) {
   if (a.type !== b.type || a.type === 'other') return false;
   return a.type === 'link'
     ? readlinkSync(a.path) === readlinkSync(b.path)
-    : sameBytes(a.path, b.path);
+    : withFiles([a.path, b.path], sameBytes);
 }
 
 /**
  * Reads a file for comparison as text. A missing file counts as empty.
  * @param {Entry | undefined} entry
  * @param {number} maxLength
+ * @returns {{ text?: string, executable: boolean }} no text when it cannot be compared as such
  */
 function readEntry(entry, maxLength) {
-  if (!entry) return '';
-  // A character takes at least one byte, so a larger file can still be short enough.
-  if (entry.type !== 'file' || statSync(entry.path).size > maxLength * 4) return undefined;
-  const text = decodeText(readFileSync(entry.path));
-  return text !== undefined && text.length <= maxLength ? text : undefined;
+  if (!entry) return { text: '', executable: false };
+  if (entry.type !== 'file') return { executable: false };
+  return withFiles([entry.path], (file = 0) => {
+    const { size, mode } = fstatSync(file);
+    const executable = (mode & 0o100) !== 0;
+    // A character takes at least one byte, so a larger file can still be short enough.
+    const text = size > maxLength * 4 ? undefined : decodeText(readFileSync(file));
+    return text === undefined || text.length > maxLength ? { executable } : { text, executable };
+  });
 }
 
 /**
@@ -116,21 +138,23 @@ export function compareFolders(oldPath, newPath, options = {}) {
   const { exclude = [], ...diffOptions } = options;
   const maxLength = options.maxLength ?? MAX_INPUT_LENGTH;
   const isExcluded = excluder(exclude);
-  const before = list(oldPath, isExcluded);
-  const after = list(newPath, isExcluded);
+  const oldFiles = list(oldPath, isExcluded);
+  const newFiles = list(newPath, isExcluded);
   /** @type {FileChange[]} */
   const files = [];
-  for (const path of [...new Set([...before.keys(), ...after.keys()])].sort()) {
-    const [a, b] = [before.get(path), after.get(path)];
+  for (const path of [...new Set([...oldFiles.keys(), ...newFiles.keys()])].sort()) {
+    const [a, b] = [oldFiles.get(path), newFiles.get(path)];
     if (a && b && sameContent(a, b)) continue;
-    const oldText = readEntry(a, maxLength);
-    const newText = oldText === undefined ? undefined : readEntry(b, maxLength);
+    const before = readEntry(a, maxLength);
+    const after = readEntry(b, maxLength);
     /** @type {FileChange} */
-    const change = { path, status: !a ? 'added' : !b ? 'deleted' : 'modified', executable: false };
-    const entry = b ?? a;
-    if (entry?.type === 'file') change.executable = (statSync(entry.path).mode & 0o100) !== 0;
-    if (oldText !== undefined && newText !== undefined) {
-      change.diff = diff(oldText, newText, diffOptions);
+    const change = {
+      path,
+      status: !a ? 'added' : !b ? 'deleted' : 'modified',
+      executable: (b ? after : before).executable,
+    };
+    if (before.text !== undefined && after.text !== undefined) {
+      change.diff = diff(before.text, after.text, diffOptions);
       // The bytes differ, but only in ways the caller ignores.
       if (change.status === 'modified' && !change.diff.changed) continue;
     }
