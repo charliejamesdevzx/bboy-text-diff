@@ -1,6 +1,6 @@
 /**
  * Makes text safe to print on a terminal by showing control characters other than tab, and
- * characters that reorder text, as visible escapes.
+ * characters that reorder text or cannot be seen, as visible escapes.
  * @param {string} text
  */
 export declare function safeText(text: string): string;
