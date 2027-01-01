@@ -66,6 +66,8 @@ formatTerminal(result, { color: true });
 formatHtml(result, { oldName: 'old', newName: 'new' });
 ```
 
+TypeScript declarations are included, with the types `Diff`, `DiffLine`, `DiffOptions`, `Hunk` and `Segment`.
+
 `highlightWords`, `toHunks` and `safeText` are exported too. `ignoreWhitespace` takes `'none'`, `'change'` or `'all'`.
 
 ## How it compares
