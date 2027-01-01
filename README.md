@@ -7,7 +7,7 @@ Compare two text files, or two folders of them, by line, from the command line o
 Requires Node.js 22 or later.
 
 ```bash
-npm install --global github:charliejamesdevzx/bboy-text-diff#v1.1.0
+npm install --global github:charliejamesdevzx/bboy-text-diff#v1.2.0
 ```
 
 ## Command line
