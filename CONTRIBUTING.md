@@ -10,6 +10,7 @@ npm run check
 `npm run check` runs linting, formatting, type checking and the tests. Before opening a pull request:
 
 - add or update a test for the behaviour you changed;
+- run `npm run types` after changing anything exported, and commit the result;
 - use a [Conventional Commits](https://www.conventionalcommits.org/) message such as `fix: reject empty input`;
 - explain any new dependency. This project keeps them to a minimum.
 

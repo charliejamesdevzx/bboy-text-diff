@@ -1,3 +1,11 @@
+/**
+ * @typedef {import('./diff.js').Diff} Diff
+ * @typedef {import('./diff.js').DiffLine} DiffLine
+ * @typedef {import('./diff.js').DiffOptions} DiffOptions
+ * @typedef {import('./diff.js').Hunk} Hunk
+ * @typedef {import('./diff.js').Segment} Segment
+ */
+
 export {
   diff,
   highlightWords,
