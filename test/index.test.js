@@ -335,6 +335,73 @@ test('JSON keeps every character exact yet safe to print', () => {
   assert.equal(report.newName, text);
 });
 
+/**
+ * Reads the two halves of a side-by-side page.
+ * @param {string} page
+ */
+function halves(page) {
+  const rows = [...page.matchAll(/<tr>(<td.*)<\/tr>/g)];
+  return rows.map(([, row = '']) => {
+    const cells = [...row.matchAll(/<td class="([^"]*)">(.*?)<\/td>/g)];
+    assert.equal(cells.length, 4);
+    return cells.map(([, kind, text]) => `${kind}|${text}`);
+  });
+}
+
+test('side-by-side HTML puts each changed line next to its replacement', () => {
+  const result = diff('a\nport: 8080\ngone\nz\n', 'a\nport: 9090\nz\nnew');
+  const page = formatHtml(result, { sideBySide: true });
+  assert.deepEqual(halves(page), [
+    ['n|1', 't|a', 'n|1', 't|a'],
+    [
+      'n delete|2 -',
+      't delete|port: <del>8080</del>',
+      'n insert|2 +',
+      't insert|port: <ins>9090</ins>',
+    ],
+    ['n delete|3 -', 't delete|gone', 'n none|', 't none|'],
+    ['n|4', 't|z', 'n|3', 't|z'],
+    [
+      'n none|',
+      't none|',
+      'n insert|4 +',
+      't insert|new <span class="e">(no newline at end of file)</span>',
+    ],
+  ]);
+  const head = /<thead>([\s\S]*?)<\/thead>/.exec(page)?.[1] ?? '';
+  const names = [...head.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map(([, name]) => name);
+  assert.deepEqual(names, ['Old line', 'Old text', 'New line', 'New text']);
+  assert.match(formatHtml(diff('a', 'a'), { sideBySide: true }), /No differences/);
+});
+
+test('side-by-side HTML shows both texts in full', () => {
+  const next = random(9);
+  for (let i = 0; i < 200; i++) {
+    const before = randomText(next, 15, 12);
+    const after = mutate(next, before);
+    const result = diff(before, after);
+    if (!result.changed) continue;
+    const rows = halves(formatHtml(result, { sideBySide: true, context: 1000 }));
+    for (const [side, skip] of /** @type {const} */ ([
+      [0, 'insert'],
+      [2, 'delete'],
+    ])) {
+      const numbers = rows.flatMap((row) => /\d+/.exec(row[side] ?? '')?.[0] ?? []).map(Number);
+      const lines = result.lines.filter((line) => line.type !== skip);
+      assert.deepEqual(
+        numbers,
+        lines.map((_, index) => index + 1),
+      );
+    }
+  }
+});
+
+test('side-by-side HTML is escaped', () => {
+  const page = formatHtml(diff('<b>\x1b one\n', '<b>\x1b two\n'), { sideBySide: true });
+  assert.match(page, /&lt;b&gt;\\x1b <del>one<\/del>/);
+  assert.doesNotMatch(page, /<b>|\x1b|<script| style="/);
+});
+
 test('boundary input', () => {
   assert.equal(diff('', '').changed, false);
   assert.equal(diff('\n', '').lines.length, 1);

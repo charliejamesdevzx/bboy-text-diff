@@ -81,6 +81,16 @@ test('HTML output', (t) => {
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^<!doctype html>/);
   assert.doesNotMatch(result.stdout, /<b>|<i>/);
+
+  const sides = run(['a', 'b', '--html', '--side-by-side']);
+  assert.equal(sides.status, 1);
+  assert.match(sides.stdout, /<th scope="col" class="n">New line<\/th><th scope="col">New text/);
+  for (const args of [[], ['--json']]) {
+    const wrong = run(['a', 'b', '--side-by-side', ...args]);
+    assert.equal(wrong.status, 2);
+    assert.equal(wrong.stdout, '');
+    assert.match(wrong.stderr, /--side-by-side needs --html/);
+  }
 });
 
 test('JSON output', (t) => {

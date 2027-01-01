@@ -261,6 +261,7 @@ test('terminal, HTML and JSON output for folders', (t) => {
   assert.match(page, /Not compared as text/);
   assert.match(page, /The file is empty/);
   assert.doesNotMatch(page, /b&b|\u202e/);
+  assert.match(formatHtml(result, { sideBySide: true }), /<h2 id="file-1">[\s\S]*Old text/);
   assert.match(formatHtml(compareFolders(a, a)), /No differences/);
 
   const json = run('before', 'after', '--json');
