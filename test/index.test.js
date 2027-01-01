@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import {
   diff,
   formatHtml,
+  formatJson,
   formatTerminal,
   formatUnified,
   highlightWords,
@@ -285,6 +286,51 @@ test('the HTML table names its columns for assistive technology', () => {
   assert.equal(rows.length, 3);
   for (const [, cells = ''] of rows) assert.equal(cells.match(/<td/g)?.length, names.length);
   assert.doesNotMatch(formatHtml(diff('a', 'a')), /<thead>/);
+});
+
+test('JSON lists the hunks, the counts and the changed words', () => {
+  const result = diff('a\nport: 8080\nz', 'a\nport: 9090\nz\n');
+  const report = JSON.parse(formatJson(result, { oldName: 'x', newName: 'y', context: 0 }));
+  assert.deepEqual(report, {
+    oldName: 'x',
+    newName: 'y',
+    changed: true,
+    added: 2,
+    removed: 2,
+    hunks: [
+      {
+        oldStart: 2,
+        oldCount: 2,
+        newStart: 2,
+        newCount: 2,
+        lines: [
+          { type: 'delete', text: 'port: 8080', newline: true, oldLine: 2, words: [[6, 10]] },
+          { type: 'delete', text: 'z', newline: false, oldLine: 3 },
+          { type: 'insert', text: 'port: 9090', newline: true, newLine: 2, words: [[6, 10]] },
+          { type: 'insert', text: 'z', newline: true, newLine: 3 },
+        ],
+      },
+    ],
+  });
+  const same = JSON.parse(formatJson(diff('a\n', 'a\n')));
+  assert.deepEqual(same, {
+    oldName: 'old',
+    newName: 'new',
+    changed: false,
+    added: 0,
+    removed: 0,
+    hunks: [],
+  });
+});
+
+test('JSON keeps every character exact yet safe to print', () => {
+  const text = 'é 日本 👩‍💻 "\\ \x1b[2J\x7f\x9b\u202e\ufeff\u2028\u{e0041}\t\r';
+  const output = formatJson(diff('', text), { newName: text });
+  assert.doesNotMatch(output, /(?!\n)\p{Cc}|[\u202e\ufeff\u2028\u{e0041}]/u);
+  assert.ok(output.includes('é 日本 👩‍💻'));
+  const report = JSON.parse(output);
+  assert.equal(report.hunks[0].lines[0].text, text);
+  assert.equal(report.newName, text);
 });
 
 test('boundary input', () => {

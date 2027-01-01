@@ -1,3 +1,4 @@
+export declare const HIDDEN: RegExp;
 /**
  * Makes text safe to print on a terminal by showing control characters other than tab, and
  * characters that reorder text or cannot be seen, as visible escapes.

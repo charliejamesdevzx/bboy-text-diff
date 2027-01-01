@@ -3,7 +3,8 @@ import { headerName, hunkHeader, NO_NEWLINE } from './unified.js';
 
 // Control characters other than tab, line separators, and format characters, which reorder text or
 // cannot be seen. A joiner stays after a non-ASCII character, where emoji and some scripts need it.
-const HIDDEN = /(?![\t\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]|(?<![^\0-\x7f])[\u200c\u200d]/gu;
+export const HIDDEN =
+  /(?![\t\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]|(?<![^\0-\x7f])[\u200c\u200d]/gu;
 
 /**
  * Makes text safe to print on a terminal by showing control characters other than tab, and
