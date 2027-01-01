@@ -86,7 +86,7 @@ function fileSections({ files }, context) {
 /**
  * Formats a diff as one self-contained HTML page with no scripts and no external resources.
  * @param {import('./diff.js').Diff | import('./folders.js').FolderDiff} diff
- * @param {{ oldName?: string, newName?: string, context?: number }} [options]
+ * @param {{ oldName?: string, newName?: string, context?: number, sideBySide?: boolean }} [options]
  */
 export function formatHtml(diff, options = {}) {
   const { oldName = 'old', newName = 'new', context } = options;

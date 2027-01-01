@@ -399,7 +399,8 @@ test('side-by-side HTML shows both texts in full', () => {
 test('side-by-side HTML is escaped', () => {
   const page = formatHtml(diff('<b>\x1b one\n', '<b>\x1b two\n'), { sideBySide: true });
   assert.match(page, /&lt;b&gt;\\x1b <del>one<\/del>/);
-  assert.doesNotMatch(page, /<b>|\x1b|<script| style="/);
+  assert.doesNotMatch(page, /<b>|<script| style="/);
+  assert.ok(!page.includes('\x1b'));
 });
 
 test('boundary input', () => {
