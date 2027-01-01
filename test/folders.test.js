@@ -206,6 +206,16 @@ test('a text file over the limit is reported, not fatal', (t) => {
   const [big, small] = compareFolders(a, b, { maxLength: 5 }).files;
   assert.equal(big?.diff, undefined);
   assert.equal(small?.diff?.changed, true);
+
+  // Four-byte characters count as two each, so these are 8 bytes and 4 characters long.
+  write(a, { edge: '😀😀' });
+  write(b, { edge: '😀😁' });
+  /** @param {number} maxLength */
+  const edge = (maxLength) =>
+    compareFolders(a, b, { maxLength }).files.find((file) => file.path === 'edge')?.diff;
+  assert.equal(edge(4)?.changed, true);
+  assert.equal(edge(3), undefined);
+  assert.equal(edge(1), undefined);
 });
 
 test('links are compared, never followed', (t) => {

@@ -4,7 +4,6 @@ import {
   fstatSync,
   openSync,
   readdirSync,
-  readFileSync,
   readlinkSync,
   readSync,
 } from 'node:fs';
@@ -110,6 +109,24 @@ function sameContent(a, b) {
 }
 
 /**
+ * Stops at the limit whatever size the file claims to have, as it may still be growing.
+ * @param {number} file
+ * @param {number} limit
+ * @returns {Uint8Array | undefined} undefined for a longer file
+ */
+function readUpTo(file, limit) {
+  const chunks = [];
+  for (let total = 0; total <= limit; ) {
+    const chunk = Buffer.allocUnsafe(65_536);
+    const count = readSync(file, chunk);
+    if (count === 0) return Buffer.concat(chunks, total);
+    chunks.push(chunk.subarray(0, count));
+    total += count;
+  }
+  return undefined;
+}
+
+/**
  * Reads a file for comparison as text. A missing file counts as empty.
  * @param {Entry | undefined} entry
  * @param {number} maxLength
@@ -119,10 +136,10 @@ function readEntry(entry, maxLength) {
   if (!entry) return { text: '', executable: false };
   if (entry.type !== 'file') return { executable: false };
   return withFiles([entry.path], (file = 0) => {
-    const { size, mode } = fstatSync(file);
-    const executable = (mode & 0o100) !== 0;
-    // A character takes at least one byte, so a larger file can still be short enough.
-    const text = size > maxLength * 4 ? undefined : decodeText(readFileSync(file));
+    const executable = (fstatSync(file).mode & 0o100) !== 0;
+    // A character takes at least one byte, so a longer file can still be short enough.
+    const bytes = readUpTo(file, maxLength * 4);
+    const text = bytes && decodeText(bytes);
     return text === undefined || text.length > maxLength ? { executable } : { text, executable };
   });
 }
