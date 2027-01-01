@@ -1,21 +1,21 @@
 import { highlightWords, toHunks } from './diff.js';
 import { headerName, hunkHeader, NO_NEWLINE } from './unified.js';
 
+// Control characters other than tab, line separators, and format characters, which reorder text or
+// cannot be seen. A joiner stays after a non-ASCII character, where emoji and some scripts need it.
+const HIDDEN = /(?![\t\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]|(?<![^\0-\x7f])[\u200c\u200d]/gu;
+
 /**
  * Makes text safe to print on a terminal by showing control characters other than tab, and
- * characters that reorder text, as visible escapes.
+ * characters that reorder text or cannot be seen, as visible escapes.
  * @param {string} text
  */
 export function safeText(text) {
-  return text.replace(
-    /(?!\t)[\p{Cc}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,
-    (char) => {
-      const code = char.charCodeAt(0);
-      return code < 0x100
-        ? `\\x${code.toString(16).padStart(2, '0')}`
-        : `\\u${code.toString(16).padStart(4, '0')}`;
-    },
-  );
+  return text.replace(HIDDEN, (char) => {
+    const code = (char.codePointAt(0) ?? 0).toString(16);
+    if (code.length > 4) return `\\u{${code}}`;
+    return code.length > 2 ? `\\u${code.padStart(4, '0')}` : `\\x${code.padStart(2, '0')}`;
+  });
 }
 
 const [BOLD, RED, GREEN, CYAN] = [1, 31, 32, 36];

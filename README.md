@@ -50,7 +50,7 @@ Exit codes are `0` for no differences, `1` for differences, and `2` for a usage 
 ### Terminal and patch output
 
 - When standard output is a pipe or file, the output is an exact patch.
-- On a terminal, control characters from the files are shown as escapes such as `\x1b`, so a file cannot send commands to your terminal. The carriage returns of CRLF files appear as `\x0d`. The HTML page does the same.
+- On a terminal, control characters from the files are shown as escapes such as `\x1b`, so a file cannot send commands to your terminal. The carriage returns of CRLF files appear as `\x0d`. Characters that cannot be seen, such as a byte order mark (`\ufeff`) or a zero-width space (`\u200b`), are shown too, so a change to one of them is visible. The HTML page does the same.
 - With `auto`, colour is used only on a terminal and only when `NO_COLOR` is unset or empty. `--color always` overrides both, and its output is for reading, not for patching.
 
 ## Library
