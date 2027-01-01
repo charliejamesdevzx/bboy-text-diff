@@ -82,3 +82,18 @@ test('HTML output', (t) => {
   assert.match(result.stdout, /^<!doctype html>/);
   assert.doesNotMatch(result.stdout, /<b>|<i>/);
 });
+
+test('JSON output', (t) => {
+  const run = setup(t, { a: 'one\ntwo\n', b: 'one\n2\n' });
+  const result = run(['a', 'b', '--json']);
+  assert.equal(result.status, 1);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual([report.oldName, report.added, report.removed], ['a', 1, 1]);
+  assert.equal(run(['a', 'b', '--json'], { tty: true }).stdout, result.stdout);
+  const same = run(['a', 'a', '--json']);
+  assert.equal(same.status, 0);
+  assert.equal(JSON.parse(same.stdout).changed, false);
+  const both = run(['a', 'b', '--json', '--html']);
+  assert.equal(both.status, 2);
+  assert.equal(both.stdout, '');
+});

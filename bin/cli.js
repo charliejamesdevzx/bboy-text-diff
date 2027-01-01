@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import {
   diff,
   formatHtml,
+  formatJson,
   formatTerminal,
   formatUnified,
   MAX_INPUT_LENGTH,
@@ -20,6 +21,7 @@ Use - for one of the files to read standard input.
   -i, --ignore-case          Ignore upper and lower case
       --ignore-line-endings  Treat CRLF and LF as equal
       --html                 Write a standalone HTML page
+      --json                 Write JSON for other programs
       --color <when>         auto (default), always or never
       --label <path>         Name both files a/<path> and b/<path>, for git apply
   -h, --help                 Show this help
@@ -57,6 +59,7 @@ function main() {
       'ignore-case': { type: 'boolean', short: 'i', default: false },
       'ignore-line-endings': { type: 'boolean', default: false },
       html: { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
       color: { type: 'string', default: 'auto' },
       label: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -72,6 +75,8 @@ function main() {
   if (!['auto', 'always', 'never'].includes(values.color)) {
     return stop('Error: --color must be auto, always or never', 2);
   }
+
+  if (values.html && values.json) return stop('Error: Choose --html or --json, not both', 2);
 
   const result = diff(readText(oldPath), readText(newPath), {
     ignoreWhitespace: values['ignore-all-space']
@@ -92,6 +97,7 @@ function main() {
     values.color === 'always' || (values.color === 'auto' && terminal && !process.env.NO_COLOR);
   let output;
   if (values.html) output = formatHtml(result, options);
+  else if (values.json) output = formatJson(result, options);
   // Plain output for a pipe or file stays exact, so that it works as a patch.
   else if (color || terminal) output = formatTerminal(result, { ...options, color });
   else output = formatUnified(result, options);

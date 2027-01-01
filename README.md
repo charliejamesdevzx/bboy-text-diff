@@ -1,6 +1,6 @@
 # bboy-text-diff
 
-Compare two text files by line, from the command line or JavaScript. It writes patches for `patch` and `git apply`, coloured terminal output with the changed words marked, and standalone HTML pages. Everything runs locally and there are no runtime dependencies.
+Compare two text files by line, from the command line or JavaScript. It writes patches for `patch` and `git apply`, coloured terminal output with the changed words marked, standalone HTML pages and JSON. Everything runs locally and there are no runtime dependencies.
 
 ## Install
 
@@ -40,12 +40,26 @@ The first command prints:
 | `-i, --ignore-case`         | Ignore upper and lower case.                                         |
 | `--ignore-line-endings`     | Treat CRLF and LF as equal.                                          |
 | `--html`                    | Write a standalone HTML page.                                        |
+| `--json`                    | Write JSON for other programs.                                       |
 | `--color <when>`            | `auto` (default), `always` or `never`.                               |
 | `--label <path>`            | Name the files `a/<path>` and `b/<path>`, which `git apply` expects. |
 
 Use `-` for one of the files to read standard input.
 
 Exit codes are `0` for no differences, `1` for differences, and `2` for a usage or file error.
+
+### JSON output
+
+`--json` writes one object, also when nothing changed. This prints the number of added and removed lines:
+
+```bash
+bboy-text-diff old.yml new.yml --json | jq '{added, removed}'
+```
+
+- `oldName`, `newName`, `changed`, `added` and `removed` describe the whole comparison.
+- `hunks` lists each group of changes with `oldStart`, `oldCount`, `newStart`, `newCount` and `lines`.
+- Each line has `type` (`equal`, `delete` or `insert`), `text`, `newline`, and `oldLine` or `newLine` or both.
+- `words`, on a changed line, holds the `[start, end]` offsets in `text` of the changed words, counted in UTF-16 units as JavaScript does.
 
 ### Terminal and patch output
 
@@ -56,7 +70,7 @@ Exit codes are `0` for no differences, `1` for differences, and `2` for a usage 
 ## Library
 
 ```js
-import { diff, formatHtml, formatTerminal, formatUnified } from 'bboy-text-diff';
+import { diff, formatHtml, formatJson, formatTerminal, formatUnified } from 'bboy-text-diff';
 
 const result = diff('a\nb\n', 'a\nc\n', { ignoreCase: true });
 result.changed; // true
@@ -64,6 +78,7 @@ result.lines; // [{ type: 'equal', text: 'a', newline: true, oldLine: 1, newLine
 formatUnified(result, { oldName: 'a/file', newName: 'b/file', context: 3 });
 formatTerminal(result, { color: true });
 formatHtml(result, { oldName: 'old', newName: 'new' });
+formatJson(result, { oldName: 'old', newName: 'new' });
 ```
 
 TypeScript declarations are included, with the types `Diff`, `DiffLine`, `DiffOptions`, `Hunk` and `Segment`.
