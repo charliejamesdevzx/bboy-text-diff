@@ -162,7 +162,9 @@ for (const tool of ['patch', 'git']) {
       if (patch === '') continue;
       writeFileSync(join(cwd, name), before);
       const args =
-        tool === 'git' ? ['apply', '--whitespace=nowarn', '-'] : ['--binary', '-s', name];
+        tool === 'git'
+          ? ['-c', 'core.autocrlf=false', 'apply', '--whitespace=nowarn', '-']
+          : ['--binary', '-s', name];
       const result = spawnSync(tool, args, { cwd, input: patch, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stdout + result.stderr + JSON.stringify(patch));
       let actual = '';
