@@ -12,12 +12,12 @@ export const hunkHeader = (hunk) =>
   `@@ -${range(hunk.oldStart, hunk.oldCount)} +${range(hunk.newStart, hunk.newCount)} @@`;
 
 /**
- * Formats a file name for a patch header. Names that could be misread, or that could start a new
- * header line, are quoted with octal escapes as Git does.
+ * Quotes names that could be misread, or that could start a new header line, with octal escapes
+ * as Git does.
  * @param {string} name
  */
-export function headerName(name) {
-  if (!/[\p{Cc}"\\]/u.test(name)) return name.includes(' ') ? `${name}\t` : name;
+function quoteName(name) {
+  if (!/[\p{Cc}"\\]/u.test(name)) return name;
   const quoted = name.replace(/[\p{Cc}"\\]/gu, (char) =>
     char === '"' || char === '\\'
       ? `\\${char}`
@@ -26,12 +26,52 @@ export function headerName(name) {
   return `"${quoted}"`;
 }
 
+/** Formats a file name for a patch header, where a tab ends a name with spaces. @param {string} name */
+export function headerName(name) {
+  const quoted = quoteName(name);
+  return quoted === name && name.includes(' ') ? `${name}\t` : quoted;
+}
+
 /**
- * Formats a diff as a patch for `patch` or `git apply`. Returns '' when nothing changed.
- * @param {Diff} diff
+ * The names and the Git header lines of one file in a folder comparison. Git needs the header to
+ * create and delete files, and it makes Git refuse files that a patch cannot describe.
+ * @param {import('./folders.js').FileChange} file
+ * @param {{ oldName?: string, newName?: string }} options names of the folders
+ */
+export function fileHeader(file, { oldName = 'a', newName = 'b' }) {
+  const names = { oldName: `${oldName}/${file.path}`, newName: `${newName}/${file.path}` };
+  const lines = [`diff --git ${quoteName(names.oldName)} ${quoteName(names.newName)}`];
+  const mode = file.executable ? '100755' : '100644';
+  if (file.status === 'added') {
+    names.oldName = '/dev/null';
+    lines.push(`new file mode ${mode}`);
+  } else if (file.status === 'deleted') {
+    names.newName = '/dev/null';
+    lines.push(`deleted file mode ${mode}`);
+  }
+  if (!file.diff) {
+    lines.push(`Binary files ${quoteName(names.oldName)} and ${quoteName(names.newName)} differ`);
+  }
+  return { ...names, lines };
+}
+
+/**
+ * Formats a diff as a patch for `patch` or `git apply`. Returns '' when nothing changed. For
+ * folders the names are those of the folders, by default a and b.
+ * @param {Diff | import('./folders.js').FolderDiff} diff
  * @param {{ oldName?: string, newName?: string, context?: number }} [options]
+ * @returns {string}
  */
 export function formatUnified(diff, options = {}) {
+  if ('files' in diff) {
+    return diff.files
+      .map((file) => {
+        const { lines, ...names } = fileHeader(file, options);
+        const body = file.diff ? formatUnified(file.diff, { ...options, ...names }) : '';
+        return `${lines.join('\n')}\n${body}`;
+      })
+      .join('');
+  }
   const { oldName = 'a/file', newName = 'b/file', context } = options;
   const hunks = toHunks(diff.lines, context);
   if (hunks.length === 0) return '';

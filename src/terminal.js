@@ -1,5 +1,5 @@
 import { highlightWords, toHunks } from './diff.js';
-import { headerName, hunkHeader, NO_NEWLINE } from './unified.js';
+import { fileHeader, headerName, hunkHeader, NO_NEWLINE } from './unified.js';
 
 // Control characters other than tab, line separators, and format characters, which reorder text or
 // cannot be seen. A joiner stays after a non-ASCII character, where emoji and some scripts need it.
@@ -21,24 +21,39 @@ export function safeText(text) {
 
 const [BOLD, RED, GREEN, CYAN] = [1, 31, 32, 36];
 
+/** @param {number} code @param {string} text @param {boolean} color */
+const paint = (code, text, color) => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
+
 /**
  * Formats a diff for reading on a terminal. It looks like a unified diff, but control characters
  * are replaced, so do not use it as a patch.
- * @param {import('./diff.js').Diff} diff
+ * @param {import('./diff.js').Diff | import('./folders.js').FolderDiff} diff
  * @param {{ oldName?: string, newName?: string, context?: number, color?: boolean }} [options]
+ * @returns {string}
  */
 export function formatTerminal(diff, options = {}) {
+  if ('files' in diff) {
+    return diff.files
+      .map((file) => {
+        const { lines, ...names } = fileHeader(file, options);
+        const head = lines.map(
+          (line) => `${paint(BOLD, safeText(line), options.color === true)}\n`,
+        );
+        return (
+          head.join('') + (file.diff ? formatTerminal(file.diff, { ...options, ...names }) : '')
+        );
+      })
+      .join('');
+  }
   const { oldName = 'a/file', newName = 'b/file', context, color = false } = options;
   const hunks = toHunks(diff.lines, context);
   if (hunks.length === 0) return '';
-  /** @param {number} code @param {string} text */
-  const paint = (code, text) => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
   const out = [
-    paint(BOLD, `--- ${safeText(headerName(oldName))}`),
-    paint(BOLD, `+++ ${safeText(headerName(newName))}`),
+    paint(BOLD, `--- ${safeText(headerName(oldName))}`, color),
+    paint(BOLD, `+++ ${safeText(headerName(newName))}`, color),
   ];
   for (const hunk of hunks) {
-    out.push(paint(CYAN, hunkHeader(hunk)));
+    out.push(paint(CYAN, hunkHeader(hunk), color));
     const words = color ? highlightWords(hunk.lines, diff.options) : undefined;
     for (const line of hunk.lines) {
       if (line.type === 'equal') {
@@ -50,7 +65,11 @@ export function formatTerminal(diff, options = {}) {
           )
           .join('');
         out.push(
-          paint(line.type === 'delete' ? RED : GREEN, (line.type === 'delete' ? '-' : '+') + body),
+          paint(
+            line.type === 'delete' ? RED : GREEN,
+            (line.type === 'delete' ? '-' : '+') + body,
+            color,
+          ),
         );
       }
       if (!line.newline) out.push(NO_NEWLINE);

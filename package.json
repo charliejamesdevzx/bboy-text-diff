@@ -1,7 +1,7 @@
 {
   "name": "bboy-text-diff",
   "version": "1.1.0",
-  "description": "Compare text files by line and highlight word-level changes, with unified, color and HTML output.",
+  "description": "Compare text files and folders by line and highlight word-level changes, with unified, color and HTML output.",
   "keywords": [
     "diff",
     "text",

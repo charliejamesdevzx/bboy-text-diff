@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { decodeText } from '../src/folders.js';
 import {
+  compareFolders,
   diff,
   formatHtml,
   formatJson,
@@ -13,6 +15,7 @@ import {
 
 const HELP = `Usage: bboy-text-diff <old> <new> [options]
 
+Compares two files, or two folders and everything below them.
 Use - for one of the files to read standard input.
 
   -U, --context <n>          Unchanged lines around each change (default 3)
@@ -20,10 +23,11 @@ Use - for one of the files to read standard input.
   -w, --ignore-all-space     Ignore all whitespace
   -i, --ignore-case          Ignore upper and lower case
       --ignore-line-endings  Treat CRLF and LF as equal
+      --exclude <pattern>    Skip matching files and folders (repeatable)
       --html                 Write a standalone HTML page
       --json                 Write JSON for other programs
       --color <when>         auto (default), always or never
-      --label <path>         Name both files a/<path> and b/<path>, for git apply
+      --label <path>         Name both sides a/<path> and b/<path>, for git apply
   -h, --help                 Show this help
 
 Exit codes: 0 no differences, 1 differences found, 2 usage or file error`;
@@ -41,13 +45,13 @@ function readText(path) {
     throw new Error(`File is too large: ${path}`);
   }
   const bytes = readFileSync(path === '-' ? 0 : path);
-  if (bytes.includes(0)) throw new Error(`Not a text file: ${path}`);
-  try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    throw new Error(`Not valid UTF-8 text: ${path}`);
-  }
+  const text = decodeText(bytes);
+  if (text === undefined) throw new Error(`Not UTF-8 text: ${path}`);
+  return text;
 }
+
+/** @param {string} path */
+const isFolder = (path) => path !== '-' && statSync(path).isDirectory();
 
 function main() {
   const { values, positionals } = parseArgs({
@@ -58,6 +62,7 @@ function main() {
       'ignore-all-space': { type: 'boolean', short: 'w', default: false },
       'ignore-case': { type: 'boolean', short: 'i', default: false },
       'ignore-line-endings': { type: 'boolean', default: false },
+      exclude: { type: 'string', multiple: true },
       html: { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
       color: { type: 'string', default: 'auto' },
@@ -78,7 +83,12 @@ function main() {
 
   if (values.html && values.json) return stop('Error: Choose --html or --json, not both', 2);
 
-  const result = diff(readText(oldPath), readText(newPath), {
+  const folders = isFolder(oldPath);
+  if (folders !== isFolder(newPath)) return stop('Error: Compare two files or two folders', 2);
+  if (values.exclude && !folders) return stop('Error: --exclude is only for folders', 2);
+
+  /** @type {import('../src/index.js').DiffOptions} */
+  const comparison = {
     ignoreWhitespace: values['ignore-all-space']
       ? 'all'
       : values['ignore-space-change']
@@ -86,10 +96,16 @@ function main() {
         : 'none',
     ignoreCase: values['ignore-case'],
     ignoreLineEndings: values['ignore-line-endings'],
-  });
+  };
+  const result = folders
+    ? compareFolders(oldPath, newPath, { ...comparison, exclude: values.exclude })
+    : diff(readText(oldPath), readText(newPath), comparison);
+  // A patch for folders needs names that `git apply` can shorten, whatever the folders are called.
+  const plain = folders && !values.html && !values.json;
+  const label = values.label === undefined ? '' : `/${values.label}`;
   const options = {
-    oldName: values.label === undefined ? oldPath : `a/${values.label}`,
-    newName: values.label === undefined ? newPath : `b/${values.label}`,
+    oldName: label || plain ? `a${label}` : oldPath,
+    newName: label || plain ? `b${label}` : newPath,
     context: Number(values.context),
   };
   const terminal = process.stdout.isTTY === true;
@@ -115,5 +131,9 @@ process.stdout.on('error', (error) => {
 try {
   main();
 } catch (error) {
-  stop(`Error: ${safeText(error instanceof Error ? error.message : String(error))}`, 2);
+  const message = error instanceof Error ? error.message : String(error);
+  // What Node.js reports when a text passes its limit of about 500 million characters.
+  const tooLong = message === 'Invalid string length';
+  const hint = 'The output is too large. Compare less, for example with --exclude';
+  stop(`Error: ${tooLong ? hint : safeText(message)}`, 2);
 }
