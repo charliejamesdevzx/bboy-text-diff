@@ -7,7 +7,7 @@ Compare two text files by line, from the command line or JavaScript. It writes p
 Requires Node.js 22 or later.
 
 ```bash
-npm install --global github:charliejamesdevzx/bboy-text-diff#v1.0.0
+npm install --global github:charliejamesdevzx/bboy-text-diff#v1.1.0
 ```
 
 ## Command line
