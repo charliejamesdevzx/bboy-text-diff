@@ -15,6 +15,7 @@ npm install --global github:charliejamesdevzx/bboy-text-diff#v1.2.0
 ```bash
 bboy-text-diff old.yml new.yml
 bboy-text-diff old.yml new.yml --html > diff.html
+bboy-text-diff old.yml new.yml --html --side-by-side > sides.html
 bboy-text-diff old.yml new.yml --label old.yml > change.patch
 git apply change.patch
 bboy-text-diff old-folder new-folder --exclude node_modules
@@ -42,6 +43,7 @@ The first command prints:
 | `--ignore-line-endings`     | Treat CRLF and LF as equal.                                          |
 | `--exclude <pattern>`       | Skip matching files and folders. Can be repeated.                    |
 | `--html`                    | Write a standalone HTML page.                                        |
+| `--side-by-side`            | With `--html`, show old and new text next to each other.             |
 | `--json`                    | Write JSON for other programs.                                       |
 | `--color <when>`            | `auto` (default), `always` or `never`.                               |
 | `--label <path>`            | Name the sides `a/<path>` and `b/<path>`, which `git apply` expects. |
@@ -112,7 +114,7 @@ result.changed; // true
 result.lines; // [{ type: 'equal', text: 'a', newline: true, oldLine: 1, newLine: 1 }, …]
 formatUnified(result, { oldName: 'a/file', newName: 'b/file', context: 3 });
 formatTerminal(result, { color: true });
-formatHtml(result, { oldName: 'old', newName: 'new' });
+formatHtml(result, { oldName: 'old', newName: 'new', sideBySide: true });
 formatJson(result, { oldName: 'old', newName: 'new' });
 
 const folders = compareFolders('old-folder', 'new-folder', { exclude: ['.git'] });

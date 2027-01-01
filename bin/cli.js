@@ -25,6 +25,7 @@ Use - for one of the files to read standard input.
       --ignore-line-endings  Treat CRLF and LF as equal
       --exclude <pattern>    Skip matching files and folders (repeatable)
       --html                 Write a standalone HTML page
+      --side-by-side         With --html, show old and new text next to each other
       --json                 Write JSON for other programs
       --color <when>         auto (default), always or never
       --label <path>         Name both sides a/<path> and b/<path>, for git apply
@@ -64,6 +65,7 @@ function main() {
       'ignore-line-endings': { type: 'boolean', default: false },
       exclude: { type: 'string', multiple: true },
       html: { type: 'boolean', default: false },
+      'side-by-side': { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
       color: { type: 'string', default: 'auto' },
       label: { type: 'string' },
@@ -81,6 +83,9 @@ function main() {
     return stop('Error: --color must be auto, always or never', 2);
   }
 
+  if (values['side-by-side'] && !values.html) {
+    return stop('Error: --side-by-side needs --html', 2);
+  }
   if (values.html && values.json) return stop('Error: Choose --html or --json, not both', 2);
 
   const folders = isFolder(oldPath);
@@ -112,7 +117,7 @@ function main() {
   const color =
     values.color === 'always' || (values.color === 'auto' && terminal && !process.env.NO_COLOR);
   let output;
-  if (values.html) output = formatHtml(result, options);
+  if (values.html) output = formatHtml(result, { ...options, sideBySide: values['side-by-side'] });
   else if (values.json) output = formatJson(result, options);
   // Plain output for a pipe or file stays exact, so that it works as a patch.
   else if (color || terminal) output = formatTerminal(result, { ...options, color });
