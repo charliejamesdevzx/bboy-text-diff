@@ -1,6 +1,6 @@
 # bboy-text-diff
 
-Compare two text files by line, from the command line or JavaScript. It writes patches for `patch` and `git apply`, coloured terminal output with the changed words marked, standalone HTML pages and JSON. Everything runs locally and there are no runtime dependencies.
+Compare two text files, or two folders of them, by line, from the command line or JavaScript. It writes patches for `patch` and `git apply`, coloured terminal output with the changed words marked, standalone HTML pages and JSON. Everything runs locally and there are no runtime dependencies.
 
 ## Install
 
@@ -17,6 +17,7 @@ bboy-text-diff old.yml new.yml
 bboy-text-diff old.yml new.yml --html > diff.html
 bboy-text-diff old.yml new.yml --label old.yml > change.patch
 git apply change.patch
+bboy-text-diff old-folder new-folder --exclude node_modules
 ```
 
 The first command prints:
@@ -39,14 +40,40 @@ The first command prints:
 | `-w, --ignore-all-space`    | Ignore all whitespace within lines.                                  |
 | `-i, --ignore-case`         | Ignore upper and lower case.                                         |
 | `--ignore-line-endings`     | Treat CRLF and LF as equal.                                          |
+| `--exclude <pattern>`       | Skip matching files and folders. Can be repeated.                    |
 | `--html`                    | Write a standalone HTML page.                                        |
 | `--json`                    | Write JSON for other programs.                                       |
 | `--color <when>`            | `auto` (default), `always` or `never`.                               |
-| `--label <path>`            | Name the files `a/<path>` and `b/<path>`, which `git apply` expects. |
+| `--label <path>`            | Name the sides `a/<path>` and `b/<path>`, which `git apply` expects. |
 
 Use `-` for one of the files to read standard input.
 
 Exit codes are `0` for no differences, `1` for differences, and `2` for a usage or file error.
+
+### Folders
+
+Give two folders to compare everything below them. The output is one patch, which `git apply` can use to change, create and delete files:
+
+```bash
+bboy-text-diff old-folder new-folder --exclude .git --exclude '*.log' > change.patch
+cd old-folder && git apply ../change.patch
+```
+
+Nothing is excluded unless you ask. Patterns are case-sensitive, and quotes keep your shell from expanding them:
+
+| Pattern     | Skips                                               |
+| ----------- | --------------------------------------------------- |
+| `*.log`     | Files and folders with such a name, at every level. |
+| `dist/`     | Folders called `dist`, at every level.              |
+| `/dist`     | `dist` in the top folder only.                      |
+| `docs/*.md` | Markdown files directly in the top `docs` folder.   |
+| `docs/**`   | Everything inside the top `docs` folder.            |
+
+`*` and `?` stay within one name. Other characters, such as `[`, stand for themselves.
+
+- Binary files, text that is not UTF-8 and files over the size limit are compared byte by byte and only reported as different. `git apply` refuses a patch that reports one, rather than apply part of it.
+- Links below the two folders are never followed. They are reported when they point to different places.
+- Empty folders and changes of permissions are not reported.
 
 ### JSON output
 
@@ -59,6 +86,7 @@ bboy-text-diff old.yml new.yml --json | jq '{added, removed}'
 - `oldName`, `newName`, `changed`, `added` and `removed` describe the whole comparison.
 - `hunks` lists each group of changes with `oldStart`, `oldCount`, `newStart`, `newCount` and `lines`.
 - Each line has `type` (`equal`, `delete` or `insert`), `text`, `newline`, and `oldLine` or `newLine` or both.
+- For folders, `files` takes the place of `hunks`. Each file has `path`, `status` (`added`, `deleted` or `modified`), `binary`, `added`, `removed` and `hunks`. `binary` is true for a file that was not compared as text.
 - `words`, on a changed line, holds the `[start, end]` offsets in `text` of the changed words, counted in UTF-16 units as JavaScript does.
 
 ### Terminal and patch output
@@ -70,7 +98,14 @@ bboy-text-diff old.yml new.yml --json | jq '{added, removed}'
 ## Library
 
 ```js
-import { diff, formatHtml, formatJson, formatTerminal, formatUnified } from 'bboy-text-diff';
+import {
+  compareFolders,
+  diff,
+  formatHtml,
+  formatJson,
+  formatTerminal,
+  formatUnified,
+} from 'bboy-text-diff';
 
 const result = diff('a\nb\n', 'a\nc\n', { ignoreCase: true });
 result.changed; // true
@@ -79,9 +114,13 @@ formatUnified(result, { oldName: 'a/file', newName: 'b/file', context: 3 });
 formatTerminal(result, { color: true });
 formatHtml(result, { oldName: 'old', newName: 'new' });
 formatJson(result, { oldName: 'old', newName: 'new' });
+
+const folders = compareFolders('old-folder', 'new-folder', { exclude: ['.git'] });
+folders.files; // [{ path: 'src/app.js', status: 'modified', executable: false, diff: { … } }, …]
+formatUnified(folders);
 ```
 
-TypeScript declarations are included, with the types `Diff`, `DiffLine`, `DiffOptions`, `Hunk` and `Segment`.
+TypeScript declarations are included, with the types `Diff`, `DiffLine`, `DiffOptions`, `FileChange`, `FolderDiff`, `FolderOptions`, `Hunk` and `Segment`.
 
 `highlightWords`, `toHunks` and `safeText` are exported too. `ignoreWhitespace` takes `'none'`, `'change'` or `'all'`.
 
@@ -94,7 +133,7 @@ Its cost grows with the number of differences, so work is capped. When very larg
 ## Limits and security
 
 - Input is limited to 50 million characters per file. The library accepts `maxLength` to change this.
-- Files must be valid UTF-8 without NUL characters. Anything else is an error, because a patch made from it could be wrong.
+- When two files are compared they must be valid UTF-8 without NUL characters. Anything else is an error, because a patch made from it could be wrong.
 - Only a line feed ends a line.
 - With an ignore option, unchanged lines come from the old file. Applying the patch then gives the new text except for the differences you ignored.
 - A missing final newline always counts as a difference.

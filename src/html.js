@@ -7,7 +7,7 @@ const STYLE = `
 :root{color-scheme:light dark;--del:#ffebe9;--del-word:#ffb3ad;--ins:#dafbe1;--ins-word:#8fe3a3;--muted:#59636e;--line:#d1d9e0}
 @media (prefers-color-scheme:dark){:root{--del:#3c1618;--del-word:#8e2a2d;--ins:#12301c;--ins-word:#1f6b35;--muted:#9198a1;--line:#3d444d}}
 body{margin:1.5rem;font:14px/1.5 system-ui,sans-serif}
-h1{font-size:1.1rem;overflow-wrap:anywhere}
+h1,h2{font-size:1.1rem;overflow-wrap:anywhere}h2{font-size:1rem;margin-top:2rem}li{overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%;font:12px/1.5 ui-monospace,monospace}
 td,th{padding:0 .5rem;vertical-align:top}
 th{color:var(--muted);font-weight:600;text-align:left;white-space:nowrap}
@@ -40,13 +40,11 @@ const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 const escapeHtml = (text) => safeText(text).replace(/[&<>"']/g, (char) => ENTITIES[char] ?? '');
 
 /**
- * Formats a diff as one self-contained HTML page with no scripts and no external resources.
  * @param {import('./diff.js').Diff} diff
- * @param {{ oldName?: string, newName?: string, context?: number }} [options]
+ * @param {number} [context]
+ * @returns {string} '' when nothing changed
  */
-export function formatHtml(diff, options = {}) {
-  const { oldName = 'old', newName = 'new', context } = options;
-  const title = `${escapeHtml(oldName)} → ${escapeHtml(newName)}`;
+function table(diff, context) {
   const signs = { equal: ' ', delete: '-', insert: '+' };
   const rows = [];
   for (const hunk of toHunks(diff.lines, context)) {
@@ -66,6 +64,34 @@ export function formatHtml(diff, options = {}) {
       );
     }
   }
+  return rows.length > 0 ? `<table>\n${HEAD}\n<tbody>\n${rows.join('\n')}\n</tbody>\n</table>` : '';
+}
+
+/** @param {import('./folders.js').FolderDiff} result @param {number} [context] */
+function fileSections({ files }, context) {
+  const links = files.map(
+    ({ path, status }, i) =>
+      `<li><a href="#file-${i + 1}">${escapeHtml(path)}</a> <span class="e">(${status})</span></li>`,
+  );
+  const sections = files.map(({ path, status, diff }, i) => {
+    const heading = `<h2 id="file-${i + 1}">${escapeHtml(path)} <span class="e">(${status})</span></h2>`;
+    const body = diff
+      ? table(diff, context) || '<p>The file is empty.</p>'
+      : '<p>Not compared as text.</p>';
+    return `${heading}\n${body}`;
+  });
+  return files.length > 0 ? `<ul>\n${links.join('\n')}\n</ul>\n${sections.join('\n')}` : '';
+}
+
+/**
+ * Formats a diff as one self-contained HTML page with no scripts and no external resources.
+ * @param {import('./diff.js').Diff | import('./folders.js').FolderDiff} diff
+ * @param {{ oldName?: string, newName?: string, context?: number }} [options]
+ */
+export function formatHtml(diff, options = {}) {
+  const { oldName = 'old', newName = 'new', context } = options;
+  const title = `${escapeHtml(oldName)} → ${escapeHtml(newName)}`;
+  const body = 'files' in diff ? fileSections(diff, context) : table(diff, context);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -77,7 +103,7 @@ export function formatHtml(diff, options = {}) {
 </head>
 <body>
 <h1>${title}</h1>
-${rows.length > 0 ? `<table>\n${HEAD}\n<tbody>\n${rows.join('\n')}\n</tbody>\n</table>` : '<p>No differences.</p>'}
+${body || '<p>No differences.</p>'}
 </body>
 </html>
 `;
