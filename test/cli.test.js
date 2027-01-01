@@ -41,7 +41,7 @@ test('exit codes and patch output', (t) => {
 });
 
 test('usage and file errors', (t) => {
-  const run = setup(t, { a: 'a', nul: 'a\0b', latin: Buffer.from([0x61, 0xe9]) });
+  const run = setup(t, { a: 'a', zero: 'a\0b', latin: Buffer.from([0x61, 0xe9]) });
   assert.equal(run(['--help']).status, 0);
   for (const args of [
     [],
@@ -49,7 +49,7 @@ test('usage and file errors', (t) => {
     ['a', 'a', 'a'],
     ['a', 'absent'],
     ['a', '.'],
-    ['a', 'nul'],
+    ['a', 'zero'],
     ['a', 'latin'],
     ['-', '-'],
     ['a', 'a', '-U', 'x'],

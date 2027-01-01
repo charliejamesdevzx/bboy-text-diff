@@ -26,6 +26,9 @@ import {
 
 const CLI = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
 
+// Windows does not allow quotes, tabs or backslashes in file names.
+const ODD_NAME = process.platform === 'win32' ? "it's #1 %20.txt" : 'say "hi"\t\\.txt';
+
 /** @typedef {Record<string, string | Buffer>} Tree */
 
 /** @param {string} root @param {Tree} tree */
@@ -88,7 +91,7 @@ test('git apply turns the old folder into the new one', (t) => {
     {
       'edit me.txt': 'one\ntwo\nthree',
       'crlf.txt': 'a\r\nb\r\n',
-      'say "hi"\t\\.txt': 'x\n',
+      [ODD_NAME]: 'x\n',
       'deleted é 日本.txt': 'bye\n',
       'empty-deleted': '',
       'file-to-folder': 'x\n',
@@ -98,7 +101,7 @@ test('git apply turns the old folder into the new one', (t) => {
     {
       'edit me.txt': 'one\n2\nthree\n',
       'crlf.txt': 'a\r\nc\r\n',
-      'say "hi"\t\\.txt': 'y\n',
+      [ODD_NAME]: 'y\n',
       'new folder/added é.txt': 'hello',
       'new folder/empty added': '',
       'file-to-folder/inner': 'x\n',
@@ -181,20 +184,20 @@ test('a hostile pattern stays quick', { timeout: 10_000 }, (t) => {
 test('files that are not text are reported, never decoded', (t) => {
   const { a, b, run } = setup(
     t,
-    { nul: 'a\0b', latin: Buffer.from([0xe9]), same: Buffer.from([0, 0xff]), gone: '\0' },
-    { nul: 'a\0c', latin: Buffer.from([0xe8]), same: Buffer.from([0, 0xff]), new: '\0' },
+    { zero: 'a\0b', latin: Buffer.from([0xe9]), same: Buffer.from([0, 0xff]), gone: '\0' },
+    { zero: 'a\0c', latin: Buffer.from([0xe8]), same: Buffer.from([0, 0xff]), new: '\0' },
   );
   const result = compareFolders(a, b);
   assert.deepEqual(summary(result), [
     'deleted gone',
     'modified latin',
     'added new',
-    'modified nul',
+    'modified zero',
   ]);
   assert.ok(result.files.every((file) => file.diff === undefined));
   const patch = run('before', 'after');
   assert.equal(patch.status, 1);
-  assert.match(patch.stdout, /^Binary files a\/nul and b\/nul differ$/m);
+  assert.match(patch.stdout, /^Binary files a\/zero and b\/zero differ$/m);
   assert.match(patch.stdout, /^Binary files \/dev\/null and b\/new differ$/m);
   // Such a patch is incomplete, so applying it must fail rather than do half the work.
   const applied = spawnSync('git', ['apply', '-'], { cwd: a, input: patch.stdout });
@@ -240,11 +243,11 @@ test('ignore options drop files that no longer differ', (t) => {
 });
 
 test('terminal, HTML and JSON output for folders', (t) => {
-  const evil = '<b>\u202e.txt';
+  const evil = 'b&b\u202e.txt';
   const { a, b, run } = setup(t, { [evil]: 'old\n', bin: '\0' }, { [evil]: 'new\n', empty: '' });
   const result = compareFolders(a, b);
   const terminal = formatTerminal(result);
-  assert.ok(terminal.includes('--- a/<b>\\u202e.txt\n+++ b/<b>\\u202e.txt\n@@ -1 +1 @@\n'));
+  assert.ok(terminal.includes('--- a/b&b\\u202e.txt\n+++ b/b&b\\u202e.txt\n@@ -1 +1 @@\n'));
   assert.match(terminal, /^new file mode 100644$/m);
   assert.doesNotMatch(terminal, /\u202e/);
 
@@ -252,12 +255,12 @@ test('terminal, HTML and JSON output for folders', (t) => {
   assert.match(page, /<h1>before → after<\/h1>/);
   assert.match(
     page,
-    /<h2 id="file-1">&lt;b&gt;\\u202e\.txt <span class="e">\(modified\)<\/span><\/h2>/,
+    /<h2 id="file-1">b&amp;b\\u202e\.txt <span class="e">\(modified\)<\/span><\/h2>/,
   );
   assert.match(page, /<a href="#file-2">bin<\/a>/);
   assert.match(page, /Not compared as text/);
   assert.match(page, /The file is empty/);
-  assert.doesNotMatch(page, /<b>|\u202e/);
+  assert.doesNotMatch(page, /b&b|\u202e/);
   assert.match(formatHtml(compareFolders(a, a)), /No differences/);
 
   const json = run('before', 'after', '--json');
